@@ -67,9 +67,18 @@ class EmbeddedEngine(private val ctx: Context) : BuildEngine {
         val target = (request.modulePath?.let { ":$it:" } ?: "") + request.task.gradleName
 
         val launcher: List<String> = if (request.gradleHome != null) {
-            val jar = File(request.gradleHome, "lib").listFiles()?.firstOrNull { it.name.startsWith("gradle-launcher-") && it.extension == "jar" }
-            if (jar == null) { send(BuildEvent.Failed("gradle-launcher jar not found in ${request.gradleHome}")); return@channelFlow }
-            listOf(java, "-cp", jar.path, "org.gradle.launcher.GradleMain")
+            val lib = File(request.gradleHome, "lib")
+            val launcherJar = lib.listFiles()?.firstOrNull {
+                it.name.startsWith("gradle-launcher-") && it.extension == "jar"
+            }
+            if (launcherJar == null) {
+                send(BuildEvent.Failed("gradle-launcher jar not found in ${request.gradleHome}"))
+                return@channelFlow
+            }
+            // GradleMain needs the complete Gradle runtime, not only gradle-launcher.
+            val classpath = listOf(File(lib, "*").path, File(lib, "plugins/*").path)
+                .joinToString(File.pathSeparator)
+            listOf(java, "-cp", classpath, "org.gradle.launcher.GradleMain")
         } else {
             if (!File(request.projectDir, "gradlew").exists()) { send(BuildEvent.Failed("No gradlew and no Gradle distribution selected.")); return@channelFlow }
             listOf("/system/bin/sh", "gradlew")
