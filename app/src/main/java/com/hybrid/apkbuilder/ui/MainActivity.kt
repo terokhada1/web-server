@@ -131,6 +131,17 @@ fun GradleScreen(vm: MainViewModel, s: UiState) {
         OutlinedTextField(v, { v = it }, label = { Text("Gradle version, e.g. 8.7") }, singleLine = true)
         Button({ vm.installGradle(v.trim()) }, enabled = v.isNotBlank()) { Text("Download & verify (SHA-256)") }
         Text("Installed: ${s.installedGradle.joinToString().ifEmpty { "none" }}")
+        if (s.pendingKind != null) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Confirm download: ${s.pendingKind}", style = MaterialTheme.typography.titleSmall)
+            Text(s.pendingUrl, fontSize = 11.sp)
+            Text("SHA-256 computed on this device:", fontSize = 12.sp)
+            Text(s.pendingSha, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            Text("Not checked against any published value. Compare it with the publisher's hash if one exists; install only if you trust the source.", fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ vm.confirmPending() }) { Text("I trust it, install") }
+                OutlinedButton({ vm.cancelPending() }) { Text("Cancel") }
+            }
+        } }
         Text(s.status, fontSize = 12.sp)
     }
 }
@@ -168,8 +179,8 @@ fun RuntimeScreen(vm: MainViewModel, s: UiState) {
             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(label, style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(url, { url = it }, label = { Text("URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(sha, { sha = it }, label = { Text("SHA-256") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button({ vm.installRuntime(k, url.trim(), sha.trim()) }, enabled = url.isNotBlank() && sha.length >= 64) { Text("Download & install") }
+                OutlinedTextField(sha, { sha = it }, label = { Text("SHA-256 (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button({ vm.installRuntime(k, url.trim(), sha.trim()) }, enabled = url.isNotBlank() && (sha.isEmpty() || sha.trim().length == 64)) { Text("Download & verify") }
             } }
         }
         Text(s.status, fontSize = 12.sp)

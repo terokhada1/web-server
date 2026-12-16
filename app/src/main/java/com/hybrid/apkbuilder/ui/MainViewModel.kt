@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.hybrid.apkbuilder.compat.CompatibilityMatrix
 import com.hybrid.apkbuilder.engine.*
 import com.hybrid.apkbuilder.engine.embedded.EmbeddedEngine
+import com.hybrid.apkbuilder.engine.embedded.RuntimeManager
 import com.hybrid.apkbuilder.engine.external.TermuxEngine
 import com.hybrid.apkbuilder.gradle.GradleManager
 import com.hybrid.apkbuilder.project.ProjectInfo
@@ -22,7 +23,7 @@ data class UiState(
     val gradleChoice: String = "wrapper", val installedGradle: List<String> = emptyList(),
     val javaHome: String = "/data/data/com.termux/files/usr/lib/jvm/java-17-openjdk", val jdkMajor: String = "17",
     val offline: Boolean = false, val log: List<BuildEvent.Log> = emptyList(), val status: String = "Idle",
-    val running: Boolean = false, val artifacts: List<File> = emptyList(), val verdict: String = "",
+    val running: Boolean = false, val artifacts: List<File> = emptyList(), val verdict: String = "", val pendingKind: String? = null, val pendingSha: String = "", val pendingUrl: String = "",
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -58,14 +59,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { _s.update { it.copy(status = "Gradle install failed: ${e.message}") } }
     }
 
-    fun installRuntime(kind: String, url: String, sha: String) = viewModelScope.launch(Dispatchers.IO) {
-        val rt = (engines["embedded"] as EmbeddedEngine).runtime
-        _s.update { it.copy(status = "Installing $kind…") }
+    private var pending: RuntimeManager.Fetched? = null
+    private fun rt() = (engines["embedded"] as EmbeddedEngine).runtime
+
+    /** Download, hash, then verify against pasted or published SHA-256; if neither exists, ask the user to confirm the shown hash. */
+    fun installRuntime(kind: String, url: String, expectedSha: String) = viewModelScope.launch(Dispatchers.IO) {
+        val rt = rt()
+        _s.update { it.copy(status = "Downloading $kind…", pendingKind = null) }
         try {
-            when (kind) { "aapt2" -> rt.installFile("aapt2/aapt2", url, sha); else -> rt.installArchive(kind, url, sha) }
-            _s.update { it.copy(status = "$kind installed (checksum OK)") }
+            val f = rt.fetch(kind, url)
+            val expected = expectedSha.trim().lowercase().ifEmpty { rt.publishedSha(url) }
+            when {
+                expected == null -> {
+                    pending = f
+                    _s.update { it.copy(pendingKind = kind, pendingSha = f.sha256, pendingUrl = url, status = "Downloaded. No published checksum found: confirm the hash below.") }
+                }
+                expected == f.sha256 -> { rt.install(kind, f); _s.update { it.copy(status = "$kind installed (SHA-256 matches expected)") } }
+                else -> { rt.discard(f); _s.update { it.copy(status = "$kind REJECTED: SHA-256 mismatch.\nexpected $expected\nactual   ${f.sha256}") } }
+            }
         } catch (e: Exception) { _s.update { it.copy(status = "$kind install failed: ${e.message}") } }
     }
+
+    fun confirmPending() = viewModelScope.launch(Dispatchers.IO) {
+        val f = pending ?: return@launch; val kind = _s.value.pendingKind ?: return@launch
+        try { rt().install(kind, f); _s.update { it.copy(pendingKind = null, status = "$kind installed (hash confirmed by you: ${f.sha256.take(12)}…)") } }
+        catch (e: Exception) { _s.update { it.copy(pendingKind = null, status = "$kind install failed: ${e.message}") } }
+        pending = null
+    }
+
+    fun cancelPending() { pending?.let { rt().discard(it) }; pending = null; _s.update { it.copy(pendingKind = null, status = "Cancelled, nothing installed.") } }
 
     fun suggestedGradle() = CompatibilityMatrix.suggestGradle(_s.value.project?.agpVersion)
 

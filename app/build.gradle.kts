@@ -27,5 +27,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.apache.commons:commons-compress:1.26.2")
+    implementation("org.tukaani:xz:1.9")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

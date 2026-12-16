@@ -7,6 +7,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -14,14 +15,17 @@ import java.util.zip.GZIPInputStream
 
 /**
  * Installs the on-device toolchain into <filesDir>/runtime/{jdk,sdk,aapt2}.
- * URLs are supplied by the user (an Android/aarch64 JDK, an Android SDK tree, an ARM aapt2).
- * SHA-256 is mandatory: nothing is installed unverified. No URL is hardcoded here.
+ * Two-phase: fetch() downloads and computes SHA-256 (nothing is installed yet), then install().
+ * The caller decides whether the hash is trusted (matches a published/pasted value, or user-confirmed).
+ * Archive type is detected from magic bytes (zip, tar.gz, tar.xz), not from the URL.
  */
 class RuntimeManager(val root: File, private val http: OkHttpClient = OkHttpClient()) {
 
-    private fun download(url: String, sha256: String, out: File, onProgress: (Long, Long) -> Unit) {
-        require(sha256.length == 64) { "SHA-256 (64 hex chars) is required" }
-        val md = MessageDigest.getInstance("SHA-256")
+    data class Fetched(val file: File, val sha256: String, val url: String)
+
+    fun fetch(name: String, url: String, onProgress: (Long, Long) -> Unit = { _, _ -> }): Fetched {
+        root.mkdirs()
+        val out = File(root, "$name.download"); val md = MessageDigest.getInstance("SHA-256")
         http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             require(r.isSuccessful) { "HTTP ${r.code}" }
             val total = r.body!!.contentLength(); var read = 0L
@@ -30,23 +34,39 @@ class RuntimeManager(val root: File, private val http: OkHttpClient = OkHttpClie
                 while (i.read(b).also { n = it } > 0) { o.write(b, 0, n); md.update(b, 0, n); read += n; onProgress(read, total) }
             } }
         }
-        val got = md.digest().joinToString("") { "%02x".format(it) }
-        if (!got.equals(sha256.trim(), ignoreCase = true)) { out.delete(); error("Checksum mismatch: expected $sha256, got $got") }
+        return Fetched(out, md.digest().joinToString("") { "%02x".format(it) }, url)
     }
 
-    /** name = "jdk" or "sdk". Accepts .zip, .tar.gz, .tgz. */
-    fun installArchive(name: String, url: String, sha256: String, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
-        root.mkdirs()
-        val tmp = File(root, "$name.download")
-        download(url, sha256, tmp, onProgress)
-        val dest = File(root, name).also { it.deleteRecursively(); it.mkdirs() }
-        val base = dest.canonicalPath + File.separator
-        val raw = tmp.inputStream().buffered()
-        val ais: ArchiveInputStream<*> = when {
-            url.endsWith(".zip") -> ZipArchiveInputStream(raw)
-            url.endsWith(".tar.gz") || url.endsWith(".tgz") -> TarArchiveInputStream(GZIPInputStream(raw))
-            else -> { tmp.delete(); error("Unsupported archive type (use .zip, .tar.gz or .tgz)") }
+    /** Best effort: some publishers host <url>.sha256. Returns null if none. */
+    fun publishedSha(url: String): String? = runCatching {
+        http.newCall(Request.Builder().url("$url.sha256").build()).execute().use { r ->
+            if (!r.isSuccessful) null else Regex("""\b[0-9a-fA-F]{64}\b""").find(r.body!!.string())?.value?.lowercase()
         }
+    }.getOrNull()
+
+    fun discard(f: Fetched) { f.file.delete() }
+
+    fun install(name: String, f: Fetched) {
+        if (name == "aapt2") extractSingle(f.file, "aapt2", File(root, "aapt2/aapt2"))
+        else extractAll(f.file, File(root, name).also { it.deleteRecursively(); it.mkdirs() })
+        f.file.delete()
+    }
+
+    private fun openArchive(file: File): ArchiveInputStream<*>? {
+        val head = ByteArray(6); file.inputStream().use { it.read(head) }
+        fun b(i: Int) = head[i].toInt() and 0xff
+        val raw = file.inputStream().buffered()
+        return when {
+            b(0) == 0x50 && b(1) == 0x4b -> ZipArchiveInputStream(raw)
+            b(0) == 0x1f && b(1) == 0x8b -> TarArchiveInputStream(GZIPInputStream(raw))
+            b(0) == 0xfd && b(1) == 0x37 && b(2) == 0x7a -> TarArchiveInputStream(XZCompressorInputStream(raw))
+            else -> { raw.close(); null }
+        }
+    }
+
+    private fun extractAll(file: File, dest: File) {
+        val base = dest.canonicalPath + File.separator
+        val ais = openArchive(file) ?: error("Unsupported archive (need zip, tar.gz or tar.xz)")
         ais.use {
             while (true) {
                 val e = ais.nextEntry ?: break
@@ -62,12 +82,26 @@ class RuntimeManager(val root: File, private val http: OkHttpClient = OkHttpClie
                 }
             }
         }
-        tmp.delete()
     }
 
-    fun installFile(relPath: String, url: String, sha256: String, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
-        val out = File(root, relPath); out.parentFile?.mkdirs()
-        download(url, sha256, out, onProgress); out.setExecutable(true, false)
+    /** Pulls one file (by base name) out of an archive, or treats the download itself as the raw binary. */
+    private fun extractSingle(file: File, baseName: String, dest: File) {
+        dest.parentFile?.mkdirs()
+        val ais = openArchive(file)
+        if (ais == null) { file.copyTo(dest, overwrite = true) }
+        else {
+            var found = false
+            ais.use {
+                while (!found) {
+                    val e = ais.nextEntry ?: break
+                    if (!e.isDirectory && e.name.substringAfterLast('/') == baseName) {
+                        dest.outputStream().use { o -> ais.copyTo(o) }; found = true
+                    }
+                }
+            }
+            require(found) { "No '$baseName' inside the archive" }
+        }
+        dest.setExecutable(true, false)
     }
 
     private fun findWith(dir: File, marker: String): File? {
