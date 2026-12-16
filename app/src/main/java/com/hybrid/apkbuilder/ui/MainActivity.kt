@@ -147,6 +147,19 @@ fun BuildScreen(vm: MainViewModel, s: UiState) {
                 fontSize = 12.sp
             )
         }
+        val recommendedGradle = vm.suggestedGradle()
+        if (s.project != null && !s.project.hasWrapper && recommendedGradle != null &&
+            recommendedGradle !in s.installedGradle) {
+            Text(
+                "This project has no Gradle wrapper. Install the compatible Gradle version first.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.error
+            )
+            Button(
+                onClick = { vm.installGradle(recommendedGradle) },
+                enabled = !s.downloading
+            ) { Text("Download Gradle $recommendedGradle") }
+        }
         // Engine + offline
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(s.offline, { vm.update { copy(offline = !offline) } }, { Text("Offline") })
@@ -189,7 +202,14 @@ fun BuildScreen(vm: MainViewModel, s: UiState) {
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ vm.build() }, enabled = s.project != null && !s.running && !s.downloading) { Text("Build") }
+            val gradleReady = s.project?.let {
+                if (s.gradleChoice == "wrapper") it.hasWrapper
+                else s.gradleChoice in s.installedGradle
+            } == true
+            Button(
+                { vm.build() },
+                enabled = s.project != null && gradleReady && !s.running && !s.downloading
+            ) { Text("Build") }
             OutlinedButton({ vm.cancel() }, enabled = s.running) { Text("Cancel") }
         }
         if (s.running) LinearProgressIndicator(Modifier.fillMaxWidth())
