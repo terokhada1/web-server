@@ -32,6 +32,22 @@ class EmbeddedEngine(private val ctx: Context) : BuildEngine {
     /** Runs `java -version` for real; null if no JDK or it cannot execute. */
     fun detectJdkMajor(): Int? = runtime.javaHome()?.let { javaMajor(it).getOrNull() }
 
+    /** Human-readable diagnosis shown in the Runtime tab and build screen. */
+    fun jdkDiagnostic(): String {
+        val home = runtime.javaHome()
+            ?: return "No JDK found. Install an Android-compatible ARM64 JDK archive (not a desktop Linux JDK)."
+        val java = File(home, "bin/java")
+        if (!java.isFile) return "JDK folder found at ${home.path}, but bin/java is missing."
+        if (!java.canExecute()) java.setExecutable(true, false)
+        return javaMajor(home).fold(
+            { "Working JDK $it detected at ${home.path}." },
+            { error ->
+                val detail = error.message ?: error.javaClass.simpleName
+                "JDK files found at ${home.path}, but Android cannot run bin/java: $detail. A Linux ARM64 Temurin archive uses Linux system libraries and is not an Android runtime. Install an Android/Bionic-compatible ARM64 JDK."
+            }
+        )
+    }
+
     private fun preflight(): String? {
         val jh = runtime.javaHome() ?: return "No JDK installed (Runtime tab)."
         javaMajor(jh).onFailure { return "JDK cannot be executed on this device: ${it.message}" }
