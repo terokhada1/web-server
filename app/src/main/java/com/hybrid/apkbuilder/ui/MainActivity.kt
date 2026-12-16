@@ -177,7 +177,7 @@ fun BuildScreen(vm: MainViewModel, s: UiState) {
             }
         }
         Text(
-            if (s.jdkMajor.isNotEmpty()) "JDK ${s.jdkMajor} detected (${s.javaHome})" else "No working JDK installed: see the Runtime tab.",
+            if (s.jdkMajor.isNotEmpty()) "JDK ${s.jdkMajor} detected (${s.javaHome})" else s.jdkDiagnostic,
             fontSize = 12.sp,
             color = if (s.jdkMajor.isNotEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
         )
@@ -335,6 +335,16 @@ fun RuntimeScreen(vm: MainViewModel, s: UiState) {
         Text(
             "On-device toolchain (Embedded engine). Provide your own URLs and SHA-256; nothing installs unverified.",
             fontSize = 12.sp
+        )
+        Text(
+            s.jdkDiagnostic,
+            color = if (s.jdkMajor.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            fontSize = 12.sp
+        )
+        Text(
+            "Important: Linux ARM64 JDK packages (including standard Temurin Linux builds) are not Android JDKs. Use an Android/Bionic-compatible ARM64 JDK.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         DownloadBar(s)
         listOf(
