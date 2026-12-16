@@ -31,7 +31,10 @@ class RuntimeManager(val root: File, private val http: OkHttpClient = OkHttpClie
             val total = r.body!!.contentLength(); var read = 0L
             r.body!!.byteStream().use { i -> out.outputStream().use { o ->
                 val b = ByteArray(65536); var n: Int
-                while (i.read(b).also { n = it } > 0) { o.write(b, 0, n); md.update(b, 0, n); read += n; onProgress(read, total) }
+                while (i.read(b).also { n = it } > 0) {
+                    o.write(b, 0, n); md.update(b, 0, n); read += n
+                    onProgress(read, total)
+                }
             } }
         }
         return Fetched(out, md.digest().joinToString("") { "%02x".format(it) }, url)

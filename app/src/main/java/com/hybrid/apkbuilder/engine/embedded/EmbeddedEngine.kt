@@ -29,6 +29,9 @@ class EmbeddedEngine(private val ctx: Context) : BuildEngine {
         } ?: error("Unrecognised java -version output: ${out.take(200)}")
     }
 
+    /** Runs `java -version` for real; null if no JDK or it cannot execute. */
+    fun detectJdkMajor(): Int? = runtime.javaHome()?.let { javaMajor(it).getOrNull() }
+
     private fun preflight(): String? {
         val jh = runtime.javaHome() ?: return "No JDK installed (Runtime tab)."
         javaMajor(jh).onFailure { return "JDK cannot be executed on this device: ${it.message}" }
@@ -68,7 +71,7 @@ class EmbeddedEngine(private val ctx: Context) : BuildEngine {
         proc = p
         send(BuildEvent.Log("$ " + cmd.joinToString(" ")))
         val readers = listOf(p.inputStream to false, p.errorStream to true).map { (s, isErr) ->
-            launch(Dispatchers.IO) { s.bufferedReader().forEachLine { line -> trySend(BuildEvent.Log(line, isErr || errRe.containsMatchIn(line))) } }
+            launch(Dispatchers.IO) { s.bufferedReader().forEachLine { send(BuildEvent.Log(it, isErr || errRe.containsMatchIn(it))) } }
         }
         val code = withContext(Dispatchers.IO) { p.waitFor() }
         readers.joinAll(); proc = null

@@ -33,11 +33,15 @@ class GradleManager(private val root: File, private val http: OkHttpClient = OkH
             val total = r.body!!.contentLength(); var read = 0L
             r.body!!.byteStream().use { i -> tmp.outputStream().use { o ->
                 val b = ByteArray(65536); var n: Int
-                while (i.read(b).also { n = it } > 0) { o.write(b, 0, n); md.update(b, 0, n); read += n; onProgress(read, total) }
+                while (i.read(b).also { n = it } > 0) {
+                    o.write(b, 0, n); md.update(b, 0, n); read += n
+                    onProgress(read, total)
+                }
             } }
         }
         val actual = md.digest().joinToString("") { "%02x".format(it) }
         if (actual != expected) { tmp.delete(); error("Checksum mismatch for $version: expected $expected, got $actual") }
+        onProgress(-1, -1) // signal extract phase
         val out = File(root, version).also { it.mkdirs() }; val base = out.canonicalPath + File.separator
         ZipInputStream(tmp.inputStream().buffered()).use { z ->
             var e = z.nextEntry
