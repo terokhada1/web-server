@@ -24,7 +24,7 @@ Build · Gradle · Runtime · Artifacts · History · Settings
 ## Build the app
 
 1. Open in Android Studio (Koala+), let it sync. If no wrapper: run `gradle wrapper --gradle-version 8.3` once.
-2. Project targets Gradle 8.3 + AGP 8.2.2 + JDK 17 + KSP for Room.
+2. Project targets Gradle 8.7 + AGP 8.5.2 + JDK 17 + Android SDK Platform 34 + Build Tools 34.0.0 + KSP for Room.
 3. `./gradlew assembleDebug`, install the APK.
 
 ## On-device setup (no Termux needed)
@@ -51,7 +51,7 @@ Builds are owned by `BuildRunner` (process-wide) and kept alive by `BuildService
 - Download-confirm card only on the Runtime tab.
 - RUN_COMMAND permission requested at runtime; Termux engine reports it clearly if missing.
 - Folder import is a snapshot copy; skips build/, .git, .gradle, .idea.
-- CI Gradle version aligned with the wrapper (8.3).
+- CI installs Android SDK Platform 34 + Build Tools 34.0.0 explicitly and uses Gradle 8.7 / AGP 8.5.2.
 
 ## v0.3.0
 - Added foreground service + process-wide BuildRunner (builds survive closing the UI).
