@@ -143,11 +143,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val last = _s.value.selectedModule
                 if (last != null && last in modules) last else modules.firstOrNull()
             }
+            val recommended = info?.let { CompatibilityMatrix.suggestGradle(it.agpVersion) }
             _s.update {
                 it.copy(
                     project = info,
                     selectedModule = mod,
-                    status = if (info == null) "Not a Gradle project" else "Imported ${info.name} (${info.modules.size} module(s))"
+                    // Select the AGP-compatible distribution for projects without gradlew.
+                    gradleChoice = if (info?.hasWrapper == true) "wrapper" else recommended ?: it.gradleChoice,
+                    status = if (info == null) "Not a Gradle project" else
+                        "Imported ${info.name} (${info.modules.size} module(s)); " +
+                        if (info.hasWrapper) "using project Gradle wrapper"
+                        else "Gradle ${recommended ?: "version unknown"} required"
                 )
             }
             recheck(); persistSettings()
