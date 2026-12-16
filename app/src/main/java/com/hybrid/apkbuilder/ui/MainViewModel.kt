@@ -31,6 +31,7 @@ data class UiState(
     val installedGradle: List<String> = emptyList(),
     val javaHome: String = "",
     val jdkMajor: String = "",
+    val jdkDiagnostic: String = "Checking JDK…",
     val offline: Boolean = false,
     val log: List<BuildEvent.Log> = emptyList(),
     val status: String = "Idle",
@@ -92,7 +93,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshJdk() = viewModelScope.launch(Dispatchers.IO) {
         val emb = engines["embedded"] as EmbeddedEngine
         val major = emb.detectJdkMajor()
-        _s.update { it.copy(jdkMajor = major?.toString() ?: "", javaHome = emb.runtime.javaHome()?.path ?: "") }
+        _s.update { it.copy(jdkMajor = major?.toString() ?: "", javaHome = emb.runtime.javaHome()?.path ?: "", jdkDiagnostic = emb.jdkDiagnostic()) }
         recheck()
     }
 
