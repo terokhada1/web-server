@@ -139,7 +139,8 @@ fun BuildScreen(vm: MainViewModel, s: UiState) {
             OutlinedButton({ folderPicker.launch(null) }) {
                 Text("Open folder")
             }
-        }        val gradleReady = s.project?.let {
+        }
+        val gradleReady = s.project?.let {
             if (s.gradleChoice == "wrapper") it.hasWrapper else s.gradleChoice in s.installedGradle
         } == true
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
