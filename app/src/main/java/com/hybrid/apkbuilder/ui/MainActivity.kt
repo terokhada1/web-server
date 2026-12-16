@@ -139,6 +139,20 @@ fun BuildScreen(vm: MainViewModel, s: UiState) {
             OutlinedButton({ folderPicker.launch(null) }) {
                 Text("Open folder")
             }
+        }        val gradleReady = s.project?.let {
+            if (s.gradleChoice == "wrapper") it.hasWrapper else s.gradleChoice in s.installedGradle
+        } == true
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { vm.build() },
+                enabled = s.project != null && gradleReady && !s.running && !s.downloading,
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+            ) { Text(if (s.running) "Building…" else "Build APK") }
+            OutlinedButton(onClick = { vm.cancel() }, enabled = s.running, modifier = Modifier.heightIn(min = 52.dp)) { Text("Cancel") }
+        }
+        if (s.project != null && !gradleReady) {
+            Text("Build is locked until Gradle ${vm.suggestedGradle() ?: "required"} is installed. Use the download button below.",
+                color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
         s.project?.let {
             Text("Project: ${it.name}", style = MaterialTheme.typography.titleSmall)
@@ -201,17 +215,7 @@ fun BuildScreen(vm: MainViewModel, s: UiState) {
                 fontSize = 12.sp
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val gradleReady = s.project?.let {
-                if (s.gradleChoice == "wrapper") it.hasWrapper
-                else s.gradleChoice in s.installedGradle
-            } == true
-            Button(
-                { vm.build() },
-                enabled = s.project != null && gradleReady && !s.running && !s.downloading
-            ) { Text("Build") }
-            OutlinedButton({ vm.cancel() }, enabled = s.running) { Text("Cancel") }
-        }
+
         if (s.running) LinearProgressIndicator(Modifier.fillMaxWidth())
         DownloadBar(s)
         Text(s.status, style = MaterialTheme.typography.bodyMedium)
