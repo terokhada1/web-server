@@ -71,7 +71,7 @@ class EmbeddedEngine(private val ctx: Context) : BuildEngine {
         proc = p
         send(BuildEvent.Log("$ " + cmd.joinToString(" ")))
         val readers = listOf(p.inputStream to false, p.errorStream to true).map { (s, isErr) ->
-            launch(Dispatchers.IO) { s.bufferedReader().forEachLine { send(BuildEvent.Log(it, isErr || errRe.containsMatchIn(it))) } }
+            launch(Dispatchers.IO) { s.bufferedReader().forEachLine { line -> trySend(BuildEvent.Log(line, isErr || errRe.containsMatchIn(line))) } }
         }
         val code = withContext(Dispatchers.IO) { p.waitFor() }
         readers.joinAll(); proc = null
