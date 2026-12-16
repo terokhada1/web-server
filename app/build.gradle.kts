@@ -9,7 +9,7 @@ android {
     defaultConfig {
         applicationId = "com.hybrid.apkbuilder"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 28 // required so the app may exec binaries from app data (blocks Play Store)
         versionCode = 1
         versionName = "0.1.0"
     }
@@ -26,5 +26,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.apache.commons:commons-compress:1.26.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

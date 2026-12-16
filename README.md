@@ -16,6 +16,6 @@ Import ZIP -> detection -> compatibility verdict -> pick Gradle (wrapper or down
 
 ## Known gaps
 - Room/DataStore (build history, saved settings), file browser, dependency cache manager, task detection (`gradle tasks`), JDK auto-detection: not implemented yet.
-- Embedded engine is a feasibility stub: reports Unsupported, never fakes success.
+- Embedded engine is implemented but UNTESTED: needs user-supplied aarch64 JDK, SDK tree and ARM aapt2 (Runtime tab); targetSdk=28 so exec from app data works (no Play Store). Reports Unsupported if any precondition (incl. executing java) fails.
 - Compatibility tables are from memory: verify against official docs.
 - GitHub engine: intentionally empty.

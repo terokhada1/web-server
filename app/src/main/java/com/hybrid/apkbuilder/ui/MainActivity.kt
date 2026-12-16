@@ -54,13 +54,14 @@ class MainActivity : ComponentActivity() {
 fun App(vm: MainViewModel) {
     val s by vm.state.collectAsState()
     var tab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Build", "Gradle", "Artifacts")
+    val tabs = listOf("Build", "Gradle", "Runtime", "Artifacts")
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TabRow(tab) { tabs.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) } }
         when (tab) {
             0 -> BuildScreen(vm, s)
             1 -> GradleScreen(vm, s)
-            2 -> ArtifactScreen(s)
+            2 -> RuntimeScreen(vm, s)
+            3 -> ArtifactScreen(s)
         }
     }
 }
@@ -155,5 +156,22 @@ fun ArtifactScreen(s: UiState) {
                 }
             } }
         }
+    }
+}
+
+@Composable
+fun RuntimeScreen(vm: MainViewModel, s: UiState) {
+    Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("On-device toolchain (Embedded engine). Provide your own URLs and SHA-256; nothing installs unverified.", fontSize = 12.sp)
+        listOf("jdk" to "Android/aarch64 JDK (.tar.gz / .zip)", "sdk" to "Android SDK tree (.zip / .tar.gz)", "aapt2" to "ARM aapt2 binary").forEach { (k, label) ->
+            var url by remember { mutableStateOf("") }; var sha by remember { mutableStateOf("") }
+            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label, style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(url, { url = it }, label = { Text("URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(sha, { sha = it }, label = { Text("SHA-256") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button({ vm.installRuntime(k, url.trim(), sha.trim()) }, enabled = url.isNotBlank() && sha.length >= 64) { Text("Download & install") }
+            } }
+        }
+        Text(s.status, fontSize = 12.sp)
     }
 }

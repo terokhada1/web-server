@@ -58,6 +58,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { _s.update { it.copy(status = "Gradle install failed: ${e.message}") } }
     }
 
+    fun installRuntime(kind: String, url: String, sha: String) = viewModelScope.launch(Dispatchers.IO) {
+        val rt = (engines["embedded"] as EmbeddedEngine).runtime
+        _s.update { it.copy(status = "Installing $kind…") }
+        try {
+            when (kind) { "aapt2" -> rt.installFile("aapt2/aapt2", url, sha); else -> rt.installArchive(kind, url, sha) }
+            _s.update { it.copy(status = "$kind installed (checksum OK)") }
+        } catch (e: Exception) { _s.update { it.copy(status = "$kind install failed: ${e.message}") } }
+    }
+
     fun suggestedGradle() = CompatibilityMatrix.suggestGradle(_s.value.project?.agpVersion)
 
     fun build() {
@@ -65,7 +74,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val engine = engines[s.engineId] ?: return
         job = viewModelScope.launch(Dispatchers.IO) {
             val ok = engine.checkAvailability()
-            if (ok is Availability.Missing && engine.id != "embedded") { _s.update { it.copy(status = ok.reason) }; return@launch }
+            if (ok is Availability.Missing) { _s.update { it.copy(status = ok.reason) }; return@launch }
             _s.update { it.copy(running = true, log = emptyList(), artifacts = emptyList(), status = "Building…") }
             val gh = if (s.gradleChoice == "wrapper") null else gm.homeOf(s.gradleChoice)
             val req = BuildRequest(p.dir, s.task, p.modules.firstOrNull(), gh, s.javaHome, s.offline)
